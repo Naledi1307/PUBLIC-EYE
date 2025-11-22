@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Complaint System – Capture Photo or Video</title>
+
+<style>
+    body { font-family: Arial; padding: 20px; }
+    video, img {
+        width: 320px;
+        border: 2px solid black;
+        margin: 10px 0;
+        
+    }
+    #previewPhoto, #previewVideo {
+        display: none;
+    }
+    button {
+        padding: 10px;
+        margin: 5px;
+        font-size: 15px;
+        cursor: pointer;
+    }
+    #statsBox {
+        margin-top: 20px;
+        border: 2px solid #333;
+        padding: 10px;
+        width: 350px;
+    }
+</style>
+</head>
+
+<body>
+
+<h2>Public Eye 👁️</h2>
+<h3>📢 Report a Service Delivery Issue</h3>
+
+<label><b>Select Complaint Category:</b></label>
+<br>
+<select id="category" style="padding:8px; font-size:16px;">
+    <option value="">Select Category</option>
+    <option value="Potholes">Potholes</option>
+    <option value="Waste Removal">Waste Removal</option>
+    <option value="Broken Robots">Broken Robots</option>
+    <option value="Sanitation">Sanitation</option>
+    <option value="Water Supply">Water Supply</option>
+</select>
+
+<hr>
+
+<button onclick="startCamera()">Start Camera</button>
+<button onclick="takePhoto()">Take Photo</button>
+<button onclick="startVideoRecording()">Start Video</button>
+<button onclick="stopVideoRecording()">Stop Video</button>
+<button onclick="retake()">Retake</button>
+
+<br><br>
+
+<!-- Live Camera -->
+<video id="camera" autoplay></video>
+
+<!-- Photo Preview -->
+<img id="previewPhoto">
+
+<!-- Video Preview -->
+<video id="previewVideo" controls></video>
+
+<hr>
+
+<button style="background:green; color:white;" onclick="submitComplaint()">Submit Complaint</button>
+
+<h3>📊 Complaint Statistics</h3>
+<div id="statsBox">
+    <ul id="statsList"></ul>
+</div>
+
+<script>
+// =========================================================
+// CAMERA + MEDIA CAPTURE LOGIC
+// =========================================================
+
+let mediaStream = null;
+let mediaRecorder = null;
+let recordedChunks = [];
+let finalMediaBlob = null;
+
+// START CAMERA
+async function startCamera() {
+    mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: true
+    });
+
+    document.getElementById("camera").srcObject = mediaStream;
+}
+
+// TAKE PHOTO
+function takePhoto() {
+    if (!mediaStream) return alert("Start the camera first!");
+
+    const video = document.getElementById("camera");
+    const canvas = document.createElement("canvas");
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    canvas.getContext("2d").drawImage(video, 0, 0);
+
+    canvas.toBlob(blob => {
+        finalMediaBlob = blob;
+
+        let preview = document.getElementById("previewPhoto");
+        preview.src = URL.createObjectURL(blob);
+        preview.style.display = "block";
+
+        document.getElementById("camera").style.display = "none";
+        document.getElementById("previewVideo").style.display = "none";
+    }, "image/jpeg");
+}
+
+// START VIDEO RECORDING
+function startVideoRecording() {
+    if (!mediaStream) return alert("Start the camera first!");
+
+    recordedChunks = [];
+    mediaRecorder = new MediaRecorder(mediaStream);
+
+    mediaRecorder.ondataavailable = e => recordedChunks.push(e.data);
+    mediaRecorder.start();
+
+    alert("🎥 Recording started...");
+}
+
+// STOP VIDEO RECORDING
+function stopVideoRecording() {
+    if (!mediaRecorder) return alert("Start recording first!");
+
+    mediaRecorder.stop();
+    mediaRecorder.onstop = () => {
+        finalMediaBlob = new Blob(recordedChunks, { type: "video/webm" });
+
+        let preview = document.getElementById("previewVideo");
+        preview.src = URL.createObjectURL(finalMediaBlob);
+        preview.style.display = "block";
+
+        document.getElementById("camera").style.display = "none";
+        document.getElementById("previewPhoto").style.display = "none";
+
+        alert("🎥 Recording stopped.");
+    };
+}
+
+// RETAKE MEDIA
+function retake() {
+    finalMediaBlob = null;
+
+    document.getElementById("previewPhoto").style.display = "none";
+    document.getElementById("previewVideo").style.display = "none";
+    document.getElementById("camera").style.display = "block";
+}
+
+// =========================================================
+// COMPLAINT SAVING + STATISTICS (LOCAL STORAGE)
+// =========================================================
+
+function submitComplaint() {
+    const category = document.getElementById("category").value;
+
+    if (!category) return alert("❗ Please select a category.");
+    if (!finalMediaBlob) return alert("❗ Please take a photo or record a video.");
+
+    // Store as base64
+    let reader = new FileReader();
+    reader.onload = function () {
+        let mediaData = reader.result;
+
+        // Load existing complaints
+        let complaints = JSON.parse(localStorage.getItem("complaints") || "[]");
+
+        // Save new complaint
+        complaints.push({
+            category: category,
+            media: mediaData,
+            time: new Date().toLocaleString()
+        });
+
+        localStorage.setItem("complaints", JSON.stringify(complaints));
+
+        alert("✅ Complaint submitted successfully!");
+
+        loadStats();
+        retake();
+    };
+
+    reader.readAsDataURL(finalMediaBlob);
+}
+
+// LOAD STATISTICS
+function loadStats() {
+    let complaints = JSON.parse(localStorage.getItem("complaints") || "[]");
+
+    let stats = {};
+
+    complaints.forEach(c => {
+        if (!stats[c.category]) stats[c.category] = 0;
+        stats[c.category]++;
+    });
+
+    // Display stats
+    let list = document.getElementById("statsList");
+    list.innerHTML = "";
+
+    for (let cat in stats) {
+        let li = document.createElement("li");
+        li.textContent = `${cat}: ${stats[cat]}`;
+        list.appendChild(li);
+    }
+}
+
+// LOAD STATS AT START
+loadStats();
+
+</script>
+
+</body>
+</html>
